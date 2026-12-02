@@ -1,224 +1,280 @@
-print("CHIRAG AGARWAl- 1WA24CS098")
+print("CHIRAG AGARWAL - 1WA24CS098")
+print("----------------------------")
+# FIRST ORDER LOGIC - RESOLUTION
 
-facts = {
-    ("American", "Robert"),
-    ("Enemy", "A", "America"),
-    ("Owns", "A", "T1"),
-    ("Missile", "T1")
-}
+from itertools import count
 
-# Store the rule and premises used to derive each fact
-proof = {}
+fresh_count = count()
 
-# 2. Define Inference Rules
-rules = [
-    {
-        "name": "R1",
-        "premises": [("Missile", "?x")],
-        "conclusion": ("Weapon", "?x")
-    },
-    {
-        "name": "R2",
-        "premises": [
-            ("Missile", "?x"),
-            ("Owns", "A", "?x")
-        ],
-        "conclusion": ("Sells", "Robert", "?x", "A")
-    },
-    {
-        "name": "R3",
-        "premises": [("Enemy", "?x", "America")],
-        "conclusion": ("Hostile", "?x")
-    },
-    {
-        "name": "R4",
-        "premises": [
-            ("American", "?p"),
-            ("Weapon", "?q"),
-            ("Sells", "?p", "?q", "?r"),
-            ("Hostile", "?r")
-        ],
-        "conclusion": ("Criminal", "?p")
-    }
-]
+# Literal format: (positive, predicate, arguments)
+
+def is_var(x):
+    return x.startswith("?")
+
+def show_clause(c):
+    if not c:
+        return "□"
+
+    result = []
+    for sign, pred, args in c:
+        name = pred + "(" + ",".join(args) + ")"
+        result.append(name if sign else "¬" + name)
+
+    return " ∨ ".join(result)
 
 
-# 3. Convert tuple into readable format
-def format_fact(fact):
-    predicate = fact[0]
-    arguments = ", ".join(fact[1:])
-    return predicate + "(" + arguments + ")"
+# Standardize variables apart
+def freshen(clause):
+    n = next(fresh_count)
+    mapping = {}
 
+    result = []
+    for sign, pred, args in clause:
+        new_args = []
 
-# 4. Match rule patterns with existing facts
-def match(pattern, fact, substitution=None):
-
-    if substitution is None:
-        substitution = {}
-
-    if pattern[0] != fact[0] or len(pattern) != len(fact):
-        return None
-
-    substitution = substitution.copy()
-
-    for p, f in zip(pattern[1:], fact[1:]):
-
-        if p.startswith("?"):
-
-            if p in substitution:
-                if substitution[p] != f:
-                    return None
+        for x in args:
+            if is_var(x):
+                if x not in mapping:
+                    mapping[x] = x + "_" + str(n)
+                new_args.append(mapping[x])
             else:
-                substitution[p] = f
+                new_args.append(x)
 
-        elif p != f:
-            return None
+        result.append((sign, pred, tuple(new_args)))
 
-    return substitution
+    return tuple(result)
 
 
-# 5. Find all possible matches for rule premises
-def find_matches(premises, current_facts):
+# Unification
+def deref(x, sub):
+    while is_var(x) and x in sub:
+        x = sub[x]
+    return x
+
+
+def unify(a, b, sub):
+    a = deref(a, sub)
+    b = deref(b, sub)
+
+    if a == b:
+        return True
+
+    if is_var(a):
+        sub[a] = b
+        return True
+
+    if is_var(b):
+        sub[b] = a
+        return True
+
+    return False
+
+
+def apply_sub(clause, sub):
+    result = []
+
+    for sign, pred, args in clause:
+        new_args = tuple(deref(x, sub) for x in args)
+        result.append((sign, pred, new_args))
+
+    return tuple(result)
+
+
+# Standardize variables in a clause
+def canonicalize(clause):
+    mapping = {}
+    result = []
+
+    for sign, pred, args in clause:
+        new_args = []
+
+        for x in args:
+            if is_var(x):
+                if x not in mapping:
+                    mapping[x] = "?v" + str(len(mapping))
+                new_args.append(mapping[x])
+            else:
+                new_args.append(x)
+
+        result.append((sign, pred, tuple(new_args)))
+
+    return tuple(sorted(result))
+
+
+# Resolution rule
+def resolve(c1, c2):
+    c1 = freshen(c1)
+    c2 = freshen(c2)
 
     results = []
 
-    def search(index, substitution, used_facts):
+    for i, l1 in enumerate(c1):
+        for j, l2 in enumerate(c2):
 
-        if index == len(premises):
-            results.append((substitution, used_facts))
-            return
+            if l1[0] == l2[0] or l1[1] != l2[1]:
+                continue
 
-        pattern = premises[index]
+            if len(l1[2]) != len(l2[2]):
+                continue
 
-        for fact in sorted(current_facts):
+            sub = {}
+            valid = True
 
-            new_sub = match(pattern, fact, substitution)
+            for a, b in zip(l1[2], l2[2]):
+                if not unify(a, b, sub):
+                    valid = False
+                    break
 
-            if new_sub is not None:
-                search(
-                    index + 1,
-                    new_sub,
-                    used_facts + [fact]
-                )
+            if not valid:
+                continue
 
-    search(0, {}, [])
+            remaining = [
+                x for k, x in enumerate(c1) if k != i
+            ] + [
+                x for k, x in enumerate(c2) if k != j
+            ]
+
+            result = canonicalize(
+                apply_sub(remaining, sub)
+            )
+
+            # Remove tautological clauses
+            if any(
+                (not s, p, a) in result
+                for s, p, a in result
+            ):
+                continue
+
+            results.append((
+                result,
+                l1[1],
+                dict(sub)
+            ))
+
     return results
 
 
-# 6. Forward Chaining Algorithm
-def forward_chaining():
+# Knowledge Base in CNF
 
-    iteration = 1
+KB = [
+    # John likes all food
+    ((False, "Food", ("?x",)),
+     (True, "Likes", ("John", "?x"))),
 
-    while True:
+    # Apple is food
+    ((True, "Food", ("apple",)),),
 
-        new_facts = []
+    # Vegetables are food
+    ((True, "Food", ("vegetables",)),),
 
-        print("\nIteration", iteration)
+    # Eats(x,y) AND NOT Killed(x) -> Food(y)
+    ((False, "Eats", ("?x", "?y")),
+     (True, "Killed", ("?x",)),
+     (True, "Food", ("?y",))),
 
-        for rule in rules:
+    # Anil eats peanuts
+    ((True, "Eats", ("Anil", "peanuts")),),
 
-            matches = find_matches(
-                rule["premises"],
-                facts
+    # Anil is alive
+    ((True, "Alive", ("Anil",)),),
+
+    # Harry eats everything Anil eats
+    ((False, "Eats", ("Anil", "?x")),
+     (True, "Eats", ("Harry", "?x"))),
+
+    # Alive(x) -> NOT Killed(x)
+    ((False, "Alive", ("?x",)),
+     (False, "Killed", ("?x",))),
+
+    # NOT Killed(x) -> Alive(x)
+    ((True, "Killed", ("?x",)),
+     (True, "Alive", ("?x",)))
+]
+
+
+# Negation of query: NOT Likes(John, peanuts)
+query = ((False, "Likes", ("John", "peanuts")),)
+
+# Store clauses and their proof information
+nodes = {}
+clause_ids = {}
+next_id = 1
+
+def add_clause(clause, parents=None):
+    global next_id
+
+    clause = canonicalize(clause)
+
+    if clause in clause_ids:
+        return None
+
+    cid = "C" + str(next_id)
+    next_id += 1
+
+    nodes[cid] = {
+        "clause": clause,
+        "parents": parents
+    }
+
+    clause_ids[clause] = cid
+    return cid
+
+
+
+# Initialize KB
+print("INITIAL KNOWLEDGE BASE")
+
+for c in KB:
+    cid = add_clause(c)
+    print(cid, ":", show_clause(nodes[cid]["clause"]))
+
+# Add negated query
+start = add_clause(query)
+print("\nNEGATED QUERY:")
+print(start, ":", show_clause(nodes[start]["clause"]))
+
+
+# Resolution process
+support = [start]
+proved = False
+
+while support and len(nodes) < 1000:
+    current = support.pop(0)
+
+    for other in list(nodes.keys()):
+        if current == other:
+            continue
+
+        results = resolve(
+            nodes[current]["clause"],
+            nodes[other]["clause"]
+        )
+
+        for result, pivot, sub in results:
+            if result in clause_ids:
+                continue
+
+            cid = add_clause(
+                result,
+                (current, other, pivot, str(sub))
             )
 
-            for substitution, used_facts in matches:
+            print("Resolving:", pivot)
+            print("Derived:", show_clause(result))
 
-                conclusion = tuple(
-                    substitution.get(item, item)
-                    if item.startswith("?") else item
-                    for item in rule["conclusion"]
-                )
+            if not result:
+                proved = True
+                break
 
-                if conclusion not in facts and conclusion not in new_facts:
+            support.append(cid)
 
-                    new_facts.append(conclusion)
-
-                    proof[conclusion] = (
-                        rule["name"],
-                        used_facts
-                    )
-
-                    print(
-                        rule["name"],
-                        "derived:",
-                        format_fact(conclusion)
-                    )
-
-        # Stop when no new facts can be generated
-        if not new_facts:
-            print("No new facts can be derived.")
+        if proved:
             break
 
-        facts.update(new_facts)
-        iteration += 1
+    if proved:
+        break
 
+print("\nFINAL RESULT:")
+print("Query is PROVED!" if proved
+      else "Query cannot be proved.")
 
-# 7. Display Proper Proof Tree
-def display_proof(goal, prefix="", is_last=True, is_root=True):
-
-    # Print the correct tree branch
-    if is_root:
-        connector = ""
-    else:
-        connector = "└── " if is_last else "├── "
-
-    # Print the current fact
-    print(prefix + connector + format_fact(goal), end="")
-
-    # Check whether it is an initial fact or derived fact
-    if goal in proof:
-
-        rule, premises = proof[goal]
-        print("  [Derived using " + rule + "]")
-
-        # Prepare indentation for child nodes
-        if is_root:
-            child_prefix = prefix
-        else:
-            child_prefix = prefix + ("    " if is_last else "│   ")
-
-        # Recursively display all premises
-        for i, premise in enumerate(premises):
-
-            display_proof(
-                premise,
-                child_prefix,
-                i == len(premises) - 1,
-                False
-            )
-
-    else:
-        print("  [Initial Fact]")
-
-
-# 8. Main Program
-print("======================================")
-print("   FIRST ORDER LOGIC - FORWARD CHAINING")
-print("======================================")
-
-print("\nINITIAL KNOWLEDGE BASE:")
-
-for fact in sorted(facts):
-    print(format_fact(fact))
-
-# Execute forward chaining
-forward_chaining()
-
-# Define the goal
-goal = ("Criminal", "Robert")
-
-print("\n======================================")
-print("FINAL RESULT")
-print("======================================")
-
-if goal in facts:
-
-    print("Goal proved:", format_fact(goal))
-
-    print("\nFORWARD CHAINING PROOF TREE:")
-    display_proof(goal)
-
-else:
-    print("Goal cannot be proved.")
