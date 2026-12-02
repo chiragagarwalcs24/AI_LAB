@@ -1,0 +1,224 @@
+print("CHIRAG AGARWAL - 1WA24CS098")
+print("----------------------------")
+# First Order Logic Resolution
+# Prove: John likes Peanuts
+
+def is_variable(x):
+    return x.startswith("?")
+
+def substitute(term, theta):
+    while is_variable(term) and term in theta:
+        term = theta[term]
+    return term
+
+def unify(a, b, theta):
+    a = substitute(a, theta)
+    b = substitute(b, theta)
+
+    if a == b:
+        return True
+
+    if is_variable(a):
+        theta[a] = b
+        return True
+
+    if is_variable(b):
+        theta[b] = a
+        return True
+
+    return False
+
+
+def apply_substitution(literal, theta):
+    neg, predicate, args = literal
+
+    new_args = tuple(substitute(x, theta) for x in args)
+
+    return (neg, predicate, new_args)
+
+
+def resolve(clause1, clause2):
+    for i, lit1 in enumerate(clause1):
+        for j, lit2 in enumerate(clause2):
+
+            neg1, pred1, args1 = lit1
+            neg2, pred2, args2 = lit2
+
+            # Predicates must be same and signs opposite
+            if pred1 == pred2 and neg1 != neg2:
+
+                if len(args1) != len(args2):
+                    continue
+
+                theta = {}
+
+                valid = True
+
+                for a, b in zip(args1, args2):
+                    if not unify(a, b, theta):
+                        valid = False
+                        break
+
+                if valid:
+                    remaining = clause1[:i] + clause1[i+1:]
+                    remaining += clause2[:j] + clause2[j+1:]
+
+                    result = []
+
+                    for literal in remaining:
+                        new_literal = apply_substitution(literal, theta)
+
+                        if new_literal not in result:
+                            result.append(new_literal)
+
+                    return result, theta
+
+    return None, None
+
+
+def display_clause(clause):
+    if not clause:
+        return "{}"
+
+    result = []
+
+    for neg, pred, args in clause:
+        name = pred + "(" + ", ".join(args) + ")"
+
+        if neg:
+            name = "NOT " + name
+
+        result.append(name)
+
+    return " OR ".join(result)
+
+
+# -----------------------------------
+# KNOWLEDGE BASE (CNF FORM)
+# -----------------------------------
+
+# 1. NOT food(x) OR likes(John, x)
+C1 = [
+    (True, "food", ("?x1",)),
+    (False, "likes", ("John", "?x1"))
+]
+
+# 2. food(Apple)
+C2 = [
+    (False, "food", ("Apple",))
+]
+
+# 3. food(Vegetables)
+C3 = [
+    (False, "food", ("Vegetables",))
+]
+
+# 4. NOT eats(x,y) OR killed(x) OR food(y)
+C4 = [
+    (True, "eats", ("?x2", "?y2")),
+    (False, "killed", ("?x2",)),
+    (False, "food", ("?y2",))
+]
+
+# 5. eats(Anil, Peanuts)
+C5 = [
+    (False, "eats", ("Anil", "Peanuts"))
+]
+
+# 6. alive(Anil)
+C6 = [
+    (False, "alive", ("Anil",))
+]
+
+# 7. NOT eats(Anil,w) OR eats(Harry,w)
+C7 = [
+    (True, "eats", ("Anil", "?w7")),
+    (False, "eats", ("Harry", "?w7"))
+]
+
+# 8. killed(x) OR alive(x)
+C8 = [
+    (False, "killed", ("?g8",)),
+    (False, "alive", ("?g8",))
+]
+
+# 9. NOT alive(x) OR NOT killed(x)
+C9 = [
+    (True, "alive", ("?k9",)),
+    (True, "killed", ("?k9",))
+]
+
+
+# -----------------------------------
+# NEGATION OF THE GOAL
+# -----------------------------------
+
+# Original goal: likes(John, Peanuts)
+# Negated goal: NOT likes(John, Peanuts)
+
+C10 = [
+    (True, "likes", ("John", "Peanuts"))
+]
+
+
+# -----------------------------------
+# RESOLUTION PROOF
+# -----------------------------------
+
+print("FIRST ORDER LOGIC - RESOLUTION")
+print("--------------------------------")
+
+# Step 1: Resolve C10 and C1
+
+R1, theta1 = resolve(C10, C1)
+
+print("\nStep 1:")
+print("Unifier:", theta1)
+print("Resolvent:", display_clause(R1))
+
+
+# Step 2: Resolve R1 and C4
+
+R2, theta2 = resolve(R1, C4)
+
+print("\nStep 2:")
+print("Unifier:", theta2)
+print("Resolvent:", display_clause(R2))
+
+
+# Step 3: Resolve R2 and C5
+
+R3, theta3 = resolve(R2, C5)
+
+print("\nStep 3:")
+print("Unifier:", theta3)
+print("Resolvent:", display_clause(R3))
+
+
+# Step 4: Resolve R3 and C9
+
+R4, theta4 = resolve(R3, C9)
+
+print("\nStep 4:")
+print("Unifier:", theta4)
+print("Resolvent:", display_clause(R4))
+
+
+# Step 5: Resolve R4 and C6
+
+R5, theta5 = resolve(R4, C6)
+
+print("\nStep 5:")
+print("Unifier:", theta5)
+print("Resolvent:", display_clause(R5))
+
+
+# -----------------------------------
+# FINAL RESULT
+# -----------------------------------
+
+if R5 == []:
+    print("\nEmpty clause obtained: {}")
+    print("Hence, John likes Peanuts is PROVED.")
+else:
+    print("\nProof not completed.")
